@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Chess AI — анализатор</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2834;--muted:#9aabba;--accent:#8bd3a8;--light:#e8dfc9;--dark:#78917e}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101820,#172635);color:#f4f6f7;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+main{max-width:620px;margin:auto;padding:18px 0 34px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:25px;margin:0;letter-spacing:-.6px}.tag{font-size:11px;color:#102018;background:var(--accent);padding:5px 9px;border-radius:20px;font-weight:800}
+p{color:var(--muted);line-height:1.45;margin:7px 0 0}.card{background:rgba(27,40,52,.96);border:1px solid #304252;border-radius:17px;padding:14px;margin:12px 0;box-shadow:0 10px 28px #0002}
+.board-wrap{max-width:520px;margin:0 auto}.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border:4px solid #293a46;border-radius:7px;overflow:hidden}
+.sq{display:flex;align-items:center;justify-content:center;position:relative;font-size:clamp(25px,8vw,48px);line-height:1;user-select:none}
+.sq.light{background:var(--light)}.sq.dark{background:var(--dark)}
+.piece.white{color:#fff;text-shadow:0 1px 2px #17202a,0 0 2px #17202a}.piece.black{color:#17202a;text-shadow:0 1px 1px #fff8}
+.coords{position:absolute;font-size:9px;bottom:2px;left:3px;color:#263a31;opacity:.7}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+button,.filebtn{border:0;border-radius:11px;padding:12px 13px;background:#304656;color:#fff;font-weight:700;font-size:14px;cursor:pointer;text-align:center}
+button.primary{background:var(--accent);color:#102018}button:active{transform:scale(.99)}
+input,textarea{width:100%;background:#101a23;border:1px solid #3b5060;border-radius:10px;padding:12px;color:#f4f6f7;font:14px ui-monospace,monospace}
+label{display:block;color:#dce5eb;font-weight:700;font-size:14px;margin:0 0 8px}
+.small{font-size:12px;color:var(--muted)}.status{padding:10px 12px;border-radius:10px;background:#13212b;color:#b9c9d3;font-size:13px;line-height:1.4}
+#preview{width:100%;max-height:230px;object-fit:contain;border-radius:10px;margin-top:10px;display:none;background:#0d151c}
+.piecekey{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;margin-top:8px}
+footer{text-align:center;color:#718391;font-size:11px;margin-top:18px}
+@media(min-width:520px){.sq{font-size:52px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>♟ Chess AI</h1><p>Шахматный анализатор для iPhone</p></div><span class="tag">ПРОТОТИП 0.1</span></header>
+<section class="card">
+  <div class="row" style="margin-bottom:12px"><strong>Текущая позиция</strong><span class="small" id="turnLabel" style="text-align:right">Ход белых</span></div>
+  <div class="board-wrap"><div id="board" class="board" aria-label="Шахматная доска"></div></div>
+  <div class="piecekey"><span>♔ Белые</span><span>♚ Чёрные</span><span>Позиция из FEN</span></div>
+</section>
+<section class="card">
+  <label for="fen">FEN — запись позиции</label>
+  <input id="fen" spellcheck="false" value="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1">
+  <div class="row" style="margin-top:9px"><button class="primary" id="apply">Показать позицию</button><button id="start">Начальная позиция</button></div>
+  <p class="small">Если доска распознана неправильно, FEN можно поправить вручную. Сейчас приложение визуализирует позицию из FEN.</p>
+</section>
+<section class="card">
+  <label for="imageInput">Загрузить скриншот виртуальной доски</label>
+  <input id="imageInput" type="file" accept="image/*" style="padding:9px">
+  <img id="preview" alt="Предпросмотр скриншота">
+  <div class="status" style="margin-top:10px">Скриншот пока используется как образец для ручного ввода позиции. Автоматическое распознавание фигур и постоянный захват экрана ещё не подключены.</div>
+</section>
+<section class="card">
+  <strong>Анализ позиции</strong>
+  <p id="analysis">Задайте позицию через FEN. Подключение шахматного движка Stockfish будет следующим этапом.</p>
+  <div class="row" style="margin-top:10px"><button id="copy">Скопировать FEN</button><button id="flip">Перевернуть доску</button></div>
+</section>
+<footer>Работает локально в браузере для просмотра доски. Для установки на экран «Домой» нужен HTTPS-хостинг.</footer>
+</main>
+<script>
+const startFen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const symbols={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+let flipped=false;
+function parseFen(fen){
+ const parts=fen.trim().split(/\s+/); if(parts.length<2) throw Error("FEN должен содержать расстановку фигур и сторону хода.");
+ const ranks=parts[0].split("/"); if(ranks.length!==8) throw Error("В FEN должно быть ровно 8 рядов.");
+ const board=[];
+ for(const rank of ranks){let row=[];for(const c of rank){if(/[1-8]/.test(c)){for(let i=0;i<Number(c);i++)row.push("");}else if(symbols[c])row.push(c);else throw Error("Неизвестный символ в FEN: "+c);}if(row.length!==8)throw Error("В одном из рядов не 8 клеток.");board.push(row);}
+ if(!["w","b"].includes(parts[1]))throw Error("Сторона хода должна быть w или b.");
+ return {board,turn:parts[1]};
+}
+function render(){
+ const fen=document.getElementById("fen").value;let parsed;
+ try{parsed=parseFen(fen);}catch(e){document.getElementById("analysis").textContent=e.message;return;}
+ const root=document.getElementById("board");root.innerHTML="";
+ const files=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
+ const ranks=flipped?[0,1,2,3,4,5,6,7]:[7,6,5,4,3,2,1,0];
+ ranks.forEach((r,ri)=>files.forEach((f,fi)=>{
+  const sq=document.createElement("div");sq.className="sq "+((r+f)%2===0?"light":"dark");
+  const piece=parsed.board[r][f];if(piece){const span=document.createElement("span");span.className="piece "+(piece===piece.toUpperCase()?"white":"black");span.textContent=symbols[piece];sq.appendChild(span);}
+  if(ri===7){const c=document.createElement("span");c.className="coords";c.textContent="abcdefgh"[f];sq.appendChild(c);}
+  root.appendChild(sq);
+ }));
+ document.getElementById("turnLabel").textContent=parsed.turn==="w"?"Ход белых":"Ход чёрных";
+ document.getElementById("analysis").textContent="Позиция загружена. Следующий этап — подключить Stockfish для расчёта легальных вариантов и оценки.";
+}
+document.getElementById("apply").onclick=render;
+document.getElementById("start").onclick=()=>{document.getElementById("fen").value=startFen;render();};
+document.getElementById("flip").onclick=()=>{flipped=!flipped;render();};
+document.getElementById("copy").onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById("fen").value);document.getElementById("analysis").textContent="FEN скопирован.";}catch(e){document.getElementById("analysis").textContent="Не удалось скопировать автоматически — выделите FEN вручную.";}};
+document.getElementById("imageInput").onchange=e=>{const f=e.target.files[0];if(!f)return;const img=document.getElementById("preview");img.src=URL.createObjectURL(f);img.style.display="block";};
+render();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+</script>
+</body></html>
